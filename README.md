@@ -4,7 +4,7 @@ See all your [Claude Code](https://claude.com/claude-code) sessions, from every 
 
 Claude Code keeps sessions separately for each project folder, so an old one is hard to find. This tool lists them all together, grouped by project, with the most recently used project first.
 
-![Claude Sessions page filtered by a search](how-to-find-session.png)
+![Search Claude Sessions page filtered by a search](how-to-find-session.png)
 
 - Search by session name, project or session ID
 - Copy a ready-to-paste command to resume any session
@@ -14,66 +14,72 @@ Claude Code keeps sessions separately for each project folder, so an old one is 
 
 ## Requirements
 
-- Linux desktop (tested on Ubuntu)
-- Python 3.7 or newer
+- Linux, macOS or Windows
+- Python 3.7 or newer (on Windows, install it from [python.org](https://www.python.org/downloads/), not the Microsoft Store)
 - Claude Code, used at least once
 
 ## Install
 
+**Linux and macOS**
+
 ```bash
 git clone https://github.com/krHasan/search-claude-sessions.git
 cd search-claude-sessions
-python3 claude-sessions.py --install
+python3 search-claude-sessions.py --install
 ```
 
-This adds **Claude Sessions** to your app menu.
+**Windows (PowerShell)**
 
-To also start it in the background each time you log in to your computer:
-
-```bash
-~/.local/bin/claude-sessions --autostart
+```powershell
+git clone https://github.com/krHasan/search-claude-sessions.git
+cd search-claude-sessions
+py search-claude-sessions.py --install
 ```
+
+This adds **Search Claude Sessions** to your app menu (Spotlight on macOS, Start menu on Windows).
 
 ## Use
 
-**1. Open it.** Search for "Claude Sessions" in your app menu and click the icon.
+**1. Open it.** Type "claude" in your app menu and click **Search Claude Sessions**.
 
-![Claude Sessions in the app menu](search-claude-session-by-icon.png)
+![Search Claude Sessions in the app menu](search-claude-session-by-icon.png)
 
 Your browser opens http://localhost:7337.
 
 **2. Find a session.** Type part of its name, project or ID in the search box.
 
-**3. Resume it.** Click **Copy Resume**, paste into a terminal and press Enter.
+**3. Resume it.** Click **Copy Resume**, paste into a terminal and press Enter. On Windows, use PowerShell or Git Bash.
 
 ![Copy Resume buttons](how-to-resume-session.png)
 
-The copied command looks like this:
-
-```bash
-cd /path/to/project && claude --resume <session-id>
-```
-
 ## Commands
 
-These work from any directory.
+After installing, these work from any directory.
+
+**Linux and macOS**
 
 | Command | What it does |
 |---|---|
-| `~/.local/bin/claude-sessions` | Open the page |
-| `~/.local/bin/claude-sessions --stop` | Stop it |
-| `~/.local/bin/claude-sessions --autostart` | Start at every login |
-| `~/.local/bin/claude-sessions --no-autostart` | Turn off start at login |
-| `~/.local/bin/claude-sessions --uninstall` | Remove it (your Claude sessions are not touched) |
+| `~/.local/bin/search-claude-sessions` | Open the page |
+| `~/.local/bin/search-claude-sessions --stop` | Stop it |
+| `~/.local/bin/search-claude-sessions --autostart` | Start in the background at every login |
+| `~/.local/bin/search-claude-sessions --no-autostart` | Turn off start at login |
+| `~/.local/bin/search-claude-sessions --uninstall` | Remove it (your Claude sessions are not touched) |
+
+**Windows (PowerShell):** use the same options with this command:
+
+```powershell
+& "$HOME\.local\bin\search-claude-sessions.cmd" --stop
+```
 
 ## Update
 
-Run inside the `search-claude-sessions` folder, then click the icon again:
+Run inside the `search-claude-sessions` folder, then open it from the app menu again. On Windows, use `py` instead of `python3`.
 
 ```bash
 git pull
-python3 claude-sessions.py --install
-~/.local/bin/claude-sessions --stop
+python3 search-claude-sessions.py --stop
+python3 search-claude-sessions.py --install
 ```
 
 ## Port already in use?
@@ -81,7 +87,14 @@ python3 claude-sessions.py --install
 The page uses port 7337. To use another one:
 
 ```bash
-CLAUDE_SESSIONS_PORT=7444 ~/.local/bin/claude-sessions
+# Linux and macOS
+SEARCH_CLAUDE_SESSIONS_PORT=7444 ~/.local/bin/search-claude-sessions
+```
+
+```powershell
+# Windows (PowerShell)
+$env:SEARCH_CLAUDE_SESSIONS_PORT = "7444"
+& "$HOME\.local\bin\search-claude-sessions.cmd"
 ```
 
 ## License
