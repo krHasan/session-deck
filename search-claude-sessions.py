@@ -178,6 +178,79 @@ def delete_session(key):
     return 200, "Deleted."
 
 
+# Linux terminal apps and the options that make them run a command given as separate arguments.
+TERMINALS = (("x-terminal-emulator", "-e"), ("gnome-terminal", "--"), ("ptyxis", "--new-window", "--"),
+             ("kgx", "--"), ("konsole", "-e"), ("xfce4-terminal", "-x"), ("mate-terminal", "-x"),
+             ("kitty",), ("alacritty", "-e"), ("wezterm", "start", "--"), ("foot",), ("xterm", "-e"))
+
+
+def open_terminal(folder, args):
+    """Open a terminal window in folder that runs claude with these arguments."""
+    if WINDOWS:
+        # cmd would expand % and end a quoted argument at ", so refuse them.
+        if any(c in a for a in args for c in '"%!'):
+            return 400, 'On Windows a session name cannot contain " % or !'
+        subprocess.Popen("cmd /k claude " + " ".join(f'"{a}"' for a in args), cwd=folder,
+                         creationflags=subprocess.CREATE_NEW_CONSOLE)
+        return 200, "Opened."
+    if MAC:  # Terminal runs the command in the login shell, which knows where claude is
+        command = f"cd {shlex.quote(folder)} && claude " + " ".join(shlex.quote(a) for a in args)
+        subprocess.Popen(["osascript", "-e", "on run argv", "-e", 'tell application "Terminal"',
+                          "-e", "do script (item 1 of argv)", "-e", "activate", "-e", "end tell",
+                          "-e", "end run", command], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return 200, "Opened."
+    # Started from the app menu, PATH may miss the folders Claude Code installs into.
+    extra = os.pathsep.join([os.environ.get("PATH", ""), os.path.join(HOME, ".local", "bin"),
+                             os.path.join(CLAUDE_DIR, "local")])
+    claude = shutil.which("claude", path=extra) or "claude"
+    # The folder and arguments go in as arguments, never into the shell text. A shell stays open after.
+    run = ["sh", "-c", 'cd "$1" || exit; shift; "$@"; exec "${SHELL:-sh}"', "sh", folder, claude, *args]
+    terminals = ([(os.environ["TERMINAL"], "-e")] if os.environ.get("TERMINAL") else []) + list(TERMINALS)
+    for terminal in terminals:
+        if shutil.which(terminal[0]):
+            subprocess.Popen([*terminal, *run], cwd=folder, start_new_session=True, stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return 200, "Opened."
+    return 500, "No terminal app found. Set the TERMINAL environment variable to one."
+
+
+def new_session(body):
+    """Start a named Claude Code session in a project folder. Returns an HTTP status and a message."""
+    try:
+        request = json.loads(body)
+        folder, name = request["path"], " ".join(str(request["name"]).split())
+    except (ValueError, KeyError, TypeError):
+        return 400, "Bad request."
+    name = "".join(c for c in name if c.isprintable())
+    if not name or len(name) > 200:
+        return 400, "Enter a session name, at most 200 characters."
+    # Only a folder found by listing is ever used, never one taken from the request alone.
+    if not isinstance(folder, str) or folder not in {r["path"] for r in sessions()}:
+        return 404, "This project is not in the list. Refresh the page."
+    if not os.path.isabs(folder) or not os.path.isdir(folder):
+        return 404, "This project folder no longer exists."
+    try:
+        return open_terminal(folder, ["-n", name])
+    except OSError as e:
+        return 500, f"Could not open a terminal: {e}"
+
+
+def resume_session(key):
+    """Open a session again in a terminal. Returns an HTTP status and a message."""
+    # Only a session found by listing is ever resumed, never one built from the request.
+    row = next((r for r in sessions() if r["key"] == key), None)
+    if not row:
+        return 404, "This session no longer exists. Refresh the page."
+    if is_open(row["id"]):
+        return 409, "This session is already open in Claude Code."
+    if not os.path.isabs(row["path"]) or not os.path.isdir(row["path"]):
+        return 404, "This session's project folder no longer exists."
+    try:
+        return open_terminal(row["path"], ["--resume", row["id"]])
+    except OSError as e:
+        return 500, f"Could not open a terminal: {e}"
+
+
 ICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
 <rect x="26" y="12" width="76" height="40" rx="10" fill="#7fb5ae"/>
 <rect x="18" y="24" width="92" height="50" rx="12" fill="#3f8f86"/>
@@ -347,7 +420,8 @@ table{border-collapse:collapse;table-layout:fixed;width:100%;min-width:800px}
 th,td{text-align:left;padding:4px 16px 4px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
 th:first-child,td:first-child{padding-left:16px}th{font-size:12px;color:var(--dim);font-weight:500}
 th:nth-child(2){width:165px}th:nth-child(3){width:262px}th:nth-child(4){width:158px}
-td button{font-size:12px;padding:1px 8px;white-space:nowrap}
+td button,summary button{font-size:12px;padding:1px 8px;white-space:nowrap}
+summary button{align-self:center;background:var(--card)}
 td button+button{margin-left:6px;color:light-dark(#b3261e,#f2928c)}
 .dim{color:var(--dim)}.id{font:12px ui-monospace,monospace}.none{font-style:italic;color:var(--dim)}
 </style></head><body>
@@ -380,33 +454,50 @@ const save = () => localStorage.setItem("closed", JSON.stringify([...closed]));
 const allClosed = () => [...projects.keys()].every(p => closed.has(p));
 const label = () => $("#all").textContent = allClosed() ? "Expand all" : "Collapse all";
 
+// Ask the server to do something. Shows its message and returns false if it could not.
+async function send(path, body) {
+  try {
+    const reply = await fetch(path, {method: "POST", body, headers: {"X-Requested-With": "search-claude-sessions"}});
+    if (reply.ok) return true;
+    alert(await reply.text());
+  } catch { alert("Could not reach Search Claude Sessions. Is it still running?"); }
+  return false;
+}
+const opened = (b, text) => { b.textContent = "Opened"; setTimeout(() => b.textContent = text, 1500); };
+async function resume(r, b) {
+  if (!confirm(`Resume this session in a new terminal?\n\n${r.name || "(unnamed)"}\n${r.project}`)) return;
+  if (await send("/resume", r.key)) opened(b, "Resume");
+}
 async function remove(r) {
   if (!confirm(`Delete this session permanently?\n\n${r.name || "(unnamed)"}\n${r.project}\n\nThis cannot be undone.`)) return;
-  try {
-    const reply = await fetch("/delete", {method: "POST", body: r.key, headers: {"X-Requested-With": "search-claude-sessions"}});
-    if (!reply.ok) return alert(await reply.text());
-  } catch { return alert("Could not reach Search Claude Sessions. Is it still running?"); }
+  if (!await send("/delete", r.key)) return;
   rows.splice(rows.indexOf(r), 1);
   group(); draw();
 }
+async function start(path, project, b) {
+  const name = (prompt(`Name for the new Claude Code session in ${project}:`) || "").trim();
+  if (name && await send("/new", JSON.stringify({path, name}))) opened(b, "Start New Session");
+}
 function row(r) {
-  const tr = document.createElement("tr"), b = el("button", "Copy Resume"), x = el("button", "Delete"), td = el("td");
+  const tr = document.createElement("tr"), b = el("button", "Resume"), x = el("button", "Delete"), td = el("td");
   const name = el("td", r.name || "(unnamed)", r.named ? "" : "none");
   if (!r.named) name.title = "No session name; showing the first prompt if there is one";
-  b.title = r.resume;
-  b.onclick = async () => { await navigator.clipboard.writeText(r.resume);
-    b.textContent = "Copied"; setTimeout(() => b.textContent = "Copy Resume", 1200); };
+  b.title = "Opens a terminal and runs: " + r.resume;
+  b.onclick = () => resume(r, b);
   x.onclick = () => remove(r);
   td.append(b, x);
   tr.append(name, el("td", when(r.last), "dim"), el("td", r.id, "id"), td);
   return tr;
 }
 function card(path, list, total, searching) {
-  const d = el("details"), s = el("summary"), t = el("table"), head = el("tr");
+  const d = el("details"), s = el("summary"), t = el("table"), head = el("tr"), n = el("button", "Start New Session");
   d.open = searching || !closed.has(path);
   s.append(el("h2", list[0].project),
     el("span", list.length === total ? `${total} session${total > 1 ? "s" : ""}` : `${list.length} of ${total} sessions`, "dim"),
-    el("span", path, "dim path"), el("span", "Last active " + when(projects.get(path)[0].last), "dim when"));
+    el("span", path, "dim path"), el("span", "Last active " + when(projects.get(path)[0].last), "dim when"), n);
+  n.title = "Open a terminal in this folder with a new, named Claude Code session";
+  // A click on a button inside the summary would also open or close the card.
+  n.onclick = e => { e.preventDefault(); e.stopPropagation(); start(path, list[0].project, n); };
   // The click arrives before the card toggles, so d.open is still the old state.
   s.onclick = () => { if (searching) return;
     d.open ? closed.add(path) : closed.delete(path); save(); label(); };
@@ -469,6 +560,12 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/delete":
             length = min(int(self.headers.get("Content-Length") or 0), 4096)
             self.reply(*delete_session(self.rfile.read(length).decode(errors="replace")))
+        elif self.path == "/resume":
+            length = min(int(self.headers.get("Content-Length") or 0), 4096)
+            self.reply(*resume_session(self.rfile.read(length).decode(errors="replace")))
+        elif self.path == "/new":
+            length = min(int(self.headers.get("Content-Length") or 0), 4096)
+            self.reply(*new_session(self.rfile.read(length).decode(errors="replace")))
         else:
             self.send_error(404)
 

@@ -124,7 +124,18 @@ with tempfile.TemporaryDirectory(prefix="home with space ", ignore_cleanup_error
     shell = ["powershell", "-NoProfile", "-Command"] if WINDOWS else ["sh", "-c"]
     subprocess.run(shell + [copied], env={**powershell_env, "EXPECTED": str(project)}, check=True, timeout=120)
 
-    # Deleting: refused from other websites, for unknown sessions and for open ones.
+    # New session: refused from other websites, for folders not in the list and without a name.
+    # It is not started here: that would open a real terminal window.
+    new = lambda path, name: json.dumps({"path": str(path), "name": name})
+    assert post("/new", new(project, "x")) == 403
+    assert post("/new", new(project, "x"), X_Requested_With=NAME, Host="evil.example") == 403
+    for path in (home, project / "..", "p", ""):
+        assert post("/new", new(path, "x"), X_Requested_With=NAME) == 404, path
+    for body in ("", "{", "[]", new(project, ""), new(project, " \n\t ")):
+        assert post("/new", body, X_Requested_With=NAME) == 400, body
+
+    # Resuming and deleting: refused from other websites, for unknown sessions and for open ones.
+    # A successful resume is not tried: that would open a real terminal window.
     claude = home / ".claude"
     extra = [log.with_suffix(""), claude / "file-history" / "abc-123", claude / "session-env" / "abc-123"]
     for folder in extra:
@@ -135,11 +146,12 @@ with tempfile.TemporaryDirectory(prefix="home with space ", ignore_cleanup_error
     opened = claude / "sessions" / "1.json"
     opened.parent.mkdir()
     opened.write_text(json.dumps({"pid": os.getpid(), "sessionId": "abc-123"}))
-    assert post("/delete", "p/abc-123") == 403
-    assert post("/delete", "p/abc-123", X_Requested_With=NAME, Host="evil.example") == 403
-    for wrong in ("", "p/", "p/nope", "../p/abc-123", "p/../../projects/p/abc-123"):
-        assert post("/delete", wrong, X_Requested_With=NAME) == 404, wrong
-    assert post("/delete", "p/abc-123", X_Requested_With=NAME) == 409
+    for action in ("/resume", "/delete"):
+        assert post(action, "p/abc-123") == 403
+        assert post(action, "p/abc-123", X_Requested_With=NAME, Host="evil.example") == 403
+        for wrong in ("", "p/", "p/nope", "../p/abc-123", "p/../../projects/p/abc-123"):
+            assert post(action, wrong, X_Requested_With=NAME) == 404, (action, wrong)
+        assert post(action, "p/abc-123", X_Requested_With=NAME) == 409, action
     assert log.exists() and all(f.exists() for f in extra)
     finished = subprocess.Popen([sys.executable, "-c", ""])
     finished.wait()

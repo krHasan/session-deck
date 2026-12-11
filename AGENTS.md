@@ -22,6 +22,7 @@ A local web page that lists, finds, resumes and deletes the Claude Code sessions
 - Session name: `customTitle`, then `aiTitle`, `agentName`, `summary`, then the first prompt. The last value in the file wins.
 - Every page load re-reads the folder. `CACHE` skips files whose time and size have not changed.
 - Opening the tool starts `--serve` in the background, then opens the browser. `/ping` returns the process ID, which `--stop` uses.
+- Resume and Start New Session open a terminal in the project folder that runs `claude --resume <id>` or `claude -n <name>`: `cmd` on Windows, Terminal (via `osascript`) on macOS, the first terminal app found on Linux (`$TERMINAL`, then `TERMINALS`).
 - Delete removes the transcript, its folder, and that session's `file-history`, `session-env` and `tasks`. It leaves `~/.claude/history.jsonl` (prompt history) alone.
 
 ## Security: do not weaken
@@ -30,6 +31,7 @@ A local web page that lists, finds, resumes and deletes the Claude Code sessions
 - `POST` needs the `X-Requested-With` header, so websites cannot delete sessions.
 - Delete only paths found by listing, never a path built from the request.
 - Refuse to delete a session that a running Claude Code has open.
+- Resume and Start New Session use only a session or project folder found by listing. Resume refuses a session that is already open. Pass the folder and name as separate arguments, never inside shell text; where a shell string can't be avoided (macOS), quote with `shlex.quote`. On Windows `cmd` parses the name, so `"`, `%` and `!` are refused.
 - Known limit: other user accounts on the same computer can reach the port.
 
 ## Test
