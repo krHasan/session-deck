@@ -104,6 +104,8 @@ with tempfile.TemporaryDirectory(prefix="home with space ", ignore_cleanup_error
 
     run(sys.executable, SOURCE, "--install")
     assert launcher.exists()
+    # A failure must reach the caller, also through the Windows .cmd file.
+    assert subprocess.run([str(command), "--wrong"], env=env, stderr=subprocess.DEVNULL, timeout=120).returncode == 1
 
     run(command, "--no-open")
     wait(True)

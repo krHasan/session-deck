@@ -601,7 +601,9 @@ def install():
         with open(__file__, "rb") as f:
             write(SCRIPT, f.read(), executable=True)
     if WINDOWS:
-        write(COMMAND, f'@"{sys.executable}" "%~dp0{NAME}.py" %* & exit /b\r\n'.encode("oem"))
+        # "(goto)" ends the batch file but still runs the rest of the line. Without it, cmd
+        # looks for this file again after --uninstall has deleted it, and reports an error.
+        write(COMMAND, f'@(goto) 2>nul & "{sys.executable}" "%~dp0{NAME}.py" %*\r\n'.encode("oem"))
         write(ICON, struct.pack("<3H4B2H2I", 0, 1, 1, 0, 0, 0, 0, 1, 32, len(ICON_PNG), 22) + ICON_PNG)
         windows_shortcut(LAUNCHER)
     elif MAC:
