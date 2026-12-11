@@ -8,6 +8,7 @@ Claude Code keeps sessions separately for each project folder, so an old one is 
 
 - Search by session name, project or session ID
 - Copy a ready-to-paste command to resume any session
+- Delete sessions you no longer need
 - Refresh the page to see new sessions
 - One Python file, nothing else to install
 - Runs only on your computer and sends nothing anywhere
@@ -51,6 +52,24 @@ Your browser opens http://localhost:7337.
 **3. Resume it.** Click **Copy Resume**, paste into a terminal and press Enter. On Windows, use PowerShell or Git Bash.
 
 ![Copy Resume buttons](how-to-resume-session.png)
+
+**4. Delete it.** Click **Delete** and confirm. This permanently removes the conversation from your computer. A session that is open in Claude Code can't be deleted.
+
+## Tip: name your sessions
+
+Named sessions are much easier to find.
+
+Start a new session with a name:
+
+```bash
+claude -n "fix login bug"
+```
+
+Name or rename the current session, inside Claude Code:
+
+```
+/rename fix login bug
+```
 
 ## Commands
 

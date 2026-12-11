@@ -1,10 +1,31 @@
 """Install, run, stop and uninstall the tool for real, in a throwaway home folder."""
-import http.client, json, os, pathlib, plistlib, re, shlex, subprocess, sys, tempfile, time
+import http.client, json, os, pathlib, plistlib, re, shlex, subprocess, sys, tempfile, time, traceback
 
 PORT = int(os.environ.get("SEARCH_CLAUDE_SESSIONS_PORT", "7337"))
 NAME, TITLE = "search-claude-sessions", "Search Claude Sessions"
 WINDOWS, MAC = os.name == "nt", sys.platform == "darwin"
 SOURCE = pathlib.Path(__file__).resolve().parent.parent / (NAME + ".py")
+
+
+def report(kind, error, trace):
+    """Also show the failure on the GitHub run page, which needs no login."""
+    text = "".join(traceback.format_exception(kind, error, trace)) + (getattr(error, "output", None) or "")
+    print(text, file=sys.stderr)
+    if os.environ.get("GITHUB_ACTIONS"):
+        text = text[-3500:].encode("ascii", "backslashreplace").decode()
+        print("::error::" + text.replace("%", "%25").replace("\r", "").replace("\n", "%0A"), flush=True)
+
+
+sys.excepthook = report
+
+
+def post(path, body, **headers):
+    connection = http.client.HTTPConnection("127.0.0.1", PORT, timeout=5)
+    try:
+        connection.request("POST", path, body, {k.replace("_", "-"): v for k, v in headers.items()})
+        return connection.getresponse().status
+    finally:
+        connection.close()
 
 
 def get(path, host=None):
@@ -32,7 +53,9 @@ with tempfile.TemporaryDirectory(prefix="home with space ", ignore_cleanup_error
     home = pathlib.Path(folder).resolve()
     roaming = home / "AppData" / "Roaming"
     env = {**os.environ, "HOME": str(home), "USERPROFILE": str(home), "APPDATA": str(roaming)}
-    env.pop("CLAUDE_CONFIG_DIR", None)
+    env = {k: v for k, v in env.items() if k != "CLAUDE_CONFIG_DIR"}
+    # What Windows sets when PowerShell is opened normally, not from PowerShell 7.
+    powershell_env = {k: v for k, v in env.items() if k.upper() != "PSMODULEPATH"}
     if not WINDOWS:
         env["BROWSER"] = "true"  # do not open a real browser
     project = home / "it's my project"
@@ -44,7 +67,15 @@ with tempfile.TemporaryDirectory(prefix="home with space ", ignore_cleanup_error
 
     def run(*command):
         print(">", *command, flush=True)
-        subprocess.run([str(c) for c in command], env=env, check=True, timeout=120)
+        # A file, not a pipe: the background server would keep a pipe open.
+        with open(home / "output.txt", "w+", encoding="utf-8", errors="replace") as out:
+            code = subprocess.run([str(c) for c in command], env=env, stdout=out,
+                                  stderr=subprocess.STDOUT, timeout=120).returncode
+            out.seek(0)
+            text = out.read()
+        print(text, flush=True)
+        if code:
+            raise subprocess.CalledProcessError(code, command, text)
 
     command = home / ".local" / "bin" / (NAME + (".cmd" if WINDOWS else ""))
     menu = roaming / "Microsoft" / "Windows" / "Start Menu" / "Programs"
@@ -62,7 +93,7 @@ with tempfile.TemporaryDirectory(prefix="home with space ", ignore_cleanup_error
         print("click", path, flush=True)
         if WINDOWS:
             subprocess.run(["powershell", "-NoProfile", "-Command", "Start-Process -FilePath $env:LNK"],
-                           env={**env, "LNK": str(path)}, check=True, timeout=120)
+                           env={**powershell_env, "LNK": str(path)}, check=True, timeout=120)
         elif path.suffix == ".app":
             subprocess.run(["open", str(path)], check=True, timeout=120)
         elif MAC:
@@ -85,12 +116,35 @@ with tempfile.TemporaryDirectory(prefix="home with space ", ignore_cleanup_error
     assert get("/", host="evil.example")[0] == 403
 
     # The copied command must really change to the project folder.
-    where = "(Get-Location).Path" if WINDOWS else "pwd -P"
+    where = "if ((Get-Location).Path -ne $env:EXPECTED) { exit 1 }" if WINDOWS else 'test "$(pwd -P)" = "$EXPECTED"'
     copied = row["resume"].replace("claude --resume abc-123", where)
     assert copied != row["resume"], row
     shell = ["powershell", "-NoProfile", "-Command"] if WINDOWS else ["sh", "-c"]
-    result = subprocess.run(shell + [copied], stdout=subprocess.PIPE, check=True, timeout=120)
-    assert os.path.samefile(result.stdout.decode(errors="replace").strip(), project), result.stdout
+    subprocess.run(shell + [copied], env={**powershell_env, "EXPECTED": str(project)}, check=True, timeout=120)
+
+    # Deleting: refused from other websites, for unknown sessions and for open ones.
+    claude = home / ".claude"
+    extra = [log.with_suffix(""), claude / "file-history" / "abc-123", claude / "session-env" / "abc-123"]
+    for folder in extra:
+        folder.mkdir(parents=True)
+        (folder / "file").write_text("x")
+    other = log.with_name("keep-me.jsonl")
+    other.write_text(log.read_text(encoding="utf-8"), encoding="utf-8")
+    opened = claude / "sessions" / "1.json"
+    opened.parent.mkdir()
+    opened.write_text(json.dumps({"pid": os.getpid(), "sessionId": "abc-123"}))
+    assert post("/delete", "p/abc-123") == 403
+    assert post("/delete", "p/abc-123", X_Requested_With=NAME, Host="evil.example") == 403
+    for wrong in ("", "p/", "p/nope", "../p/abc-123", "p/../../projects/p/abc-123"):
+        assert post("/delete", wrong, X_Requested_With=NAME) == 404, wrong
+    assert post("/delete", "p/abc-123", X_Requested_With=NAME) == 409
+    assert log.exists() and all(f.exists() for f in extra)
+    finished = subprocess.Popen([sys.executable, "-c", ""])
+    finished.wait()
+    opened.write_text(json.dumps({"pid": finished.pid, "sessionId": "abc-123"}))  # closed session
+    assert post("/delete", "p/abc-123", X_Requested_With=NAME) == 200
+    assert not log.exists() and not any(f.exists() for f in extra)
+    assert [r["id"] for r in rows()] == ["keep-me"]
 
     run(command, "--stop")
     wait(False)

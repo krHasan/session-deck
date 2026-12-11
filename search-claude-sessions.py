@@ -13,7 +13,7 @@ Works on Linux, macOS and Windows with Python 3.7 or newer.
 
 The page is served on 127.0.0.1 only and re-reads ~/.claude on every refresh.
 """
-import base64, glob, http.client, json, os, plistlib, shlex, shutil, signal
+import base64, ctypes, glob, http.client, json, os, plistlib, shlex, shutil, signal
 import socketserver, struct, subprocess, sys, time, webbrowser
 from http.server import BaseHTTPRequestHandler
 
@@ -68,6 +68,15 @@ def resume_command(sid, cwd):
     return f"cd {shlex.quote(cwd)} && {resume}"
 
 
+def session_files():
+    return glob.glob(os.path.join(glob.escape(CLAUDE_DIR), "projects", "*", "*.jsonl"))
+
+
+def session_key(path):
+    """Project folder and session ID: one ID can exist in two projects."""
+    return os.path.basename(os.path.dirname(path)) + "/" + os.path.basename(path)[:-6]
+
+
 def parse(path, mtime):
     names, cwd, prompt, last = {}, None, "", ""
     with open(path, encoding="utf-8", errors="replace") as f:
@@ -89,7 +98,7 @@ def parse(path, mtime):
     sid = os.path.basename(path)[:-6]
     name = next((names[k] for k in ("customTitle", "aiTitle", "agentName", "summary") if k in names), "")
     folder = cwd or os.path.basename(os.path.dirname(path))
-    return {"id": sid, "name": name or prompt, "named": bool(name), "path": folder,
+    return {"id": sid, "key": session_key(path), "name": name or prompt, "named": bool(name), "path": folder,
             "project": os.path.basename(folder.rstrip("/")) or folder,
             "last": last or mtime * 1000,
             "resume": resume_command(sid, cwd)}
@@ -97,7 +106,7 @@ def parse(path, mtime):
 
 def sessions():
     rows = []
-    for path in glob.glob(os.path.join(glob.escape(CLAUDE_DIR), "projects", "*", "*.jsonl")):
+    for path in session_files():
         try:
             st = os.stat(path)
             key = (st.st_mtime, st.st_size)
@@ -107,6 +116,66 @@ def sessions():
         except OSError:
             continue  # removed or unreadable while listing
     return rows
+
+
+def is_alive(pid):
+    if WINDOWS:  # os.kill(pid, 0) would send Ctrl+C there
+        kernel = ctypes.WinDLL("kernel32")
+        kernel.OpenProcess.restype = ctypes.c_void_p
+        handle = kernel.OpenProcess(0x100000, False, pid)  # SYNCHRONIZE
+        if not handle:
+            return False
+        running = kernel.WaitForSingleObject(ctypes.c_void_p(handle), 0) == 0x102  # WAIT_TIMEOUT
+        kernel.CloseHandle(ctypes.c_void_p(handle))
+        return running
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        pass
+    return True
+
+
+def is_open(sid):
+    """Whether a running Claude Code has this session open."""
+    for path in glob.glob(os.path.join(glob.escape(CLAUDE_DIR), "sessions", "*.json")):
+        try:
+            with open(path, encoding="utf-8") as f:
+                info = json.load(f)
+            if info["sessionId"] == sid and is_alive(int(info["pid"])):
+                return True
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return False
+
+
+def delete_path(path):
+    if os.path.isdir(path) and not os.path.islink(path):
+        shutil.rmtree(path)
+    elif os.path.lexists(path):
+        os.remove(path)
+
+
+def delete_session(key):
+    """Delete one session for good. Returns an HTTP status and a message."""
+    # Only a path found by listing is ever deleted, never one built from the request.
+    path = next((p for p in session_files() if session_key(p) == key), None)
+    if not path:
+        return 404, "This session no longer exists. Refresh the page."
+    sid = os.path.basename(path)[:-6]
+    if is_open(sid):
+        return 409, "This session is open in Claude Code. Close it there first."
+    try:
+        delete_path(path[:-6])  # subagent transcripts and saved tool results
+        delete_path(path)
+        if not any(os.path.basename(p)[:-6] == sid for p in session_files()):
+            for folder in ("file-history", "session-env", "tasks"):
+                delete_path(os.path.join(CLAUDE_DIR, folder, sid))
+    except OSError as e:
+        return 500, f"Could not delete everything: {e}"
+    CACHE.pop(path, None)
+    return 200, "Deleted."
 
 
 ICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
@@ -277,8 +346,9 @@ h2{font-size:15px;margin:0}.path{font-size:12px;overflow-wrap:anywhere}.when{mar
 table{border-collapse:collapse;table-layout:fixed;width:100%;min-width:800px}
 th,td{text-align:left;padding:4px 16px 4px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
 th:first-child,td:first-child{padding-left:16px}th{font-size:12px;color:var(--dim);font-weight:500}
-th:nth-child(2){width:165px}th:nth-child(3){width:262px}th:nth-child(4){width:96px}
+th:nth-child(2){width:165px}th:nth-child(3){width:262px}th:nth-child(4){width:158px}
 td button{font-size:12px;padding:1px 8px;white-space:nowrap}
+td button+button{margin-left:6px;color:light-dark(#b3261e,#f2928c)}
 .dim{color:var(--dim)}.id{font:12px ui-monospace,monospace}.none{font-style:italic;color:var(--dim)}
 </style></head><body>
 <header><img src="/icon.svg" alt=""><h1>Search Claude Sessions</h1>
@@ -297,7 +367,11 @@ function el(tag, text = "", cls = "") {
 rows.forEach(r => r.last = new Date(r.last).getTime());
 rows.sort((a, b) => b.last - a.last);
 const projects = new Map();
-for (const r of rows) projects.has(r.path) ? projects.get(r.path).push(r) : projects.set(r.path, [r]);
+function group() {
+  projects.clear();
+  for (const r of rows) projects.has(r.path) ? projects.get(r.path).push(r) : projects.set(r.path, [r]);
+}
+group();
 
 // Collapsed cards are remembered in this browser, so a refresh keeps them.
 let closed = new Set();
@@ -306,14 +380,24 @@ const save = () => localStorage.setItem("closed", JSON.stringify([...closed]));
 const allClosed = () => [...projects.keys()].every(p => closed.has(p));
 const label = () => $("#all").textContent = allClosed() ? "Expand all" : "Collapse all";
 
+async function remove(r) {
+  if (!confirm(`Delete this session permanently?\n\n${r.name || "(unnamed)"}\n${r.project}\n\nThis cannot be undone.`)) return;
+  try {
+    const reply = await fetch("/delete", {method: "POST", body: r.key, headers: {"X-Requested-With": "search-claude-sessions"}});
+    if (!reply.ok) return alert(await reply.text());
+  } catch { return alert("Could not reach Search Claude Sessions. Is it still running?"); }
+  rows.splice(rows.indexOf(r), 1);
+  group(); draw();
+}
 function row(r) {
-  const tr = document.createElement("tr"), b = el("button", "Copy Resume"), td = el("td");
+  const tr = document.createElement("tr"), b = el("button", "Copy Resume"), x = el("button", "Delete"), td = el("td");
   const name = el("td", r.name || "(unnamed)", r.named ? "" : "none");
   if (!r.named) name.title = "No session name; showing the first prompt if there is one";
   b.title = r.resume;
   b.onclick = async () => { await navigator.clipboard.writeText(r.resume);
     b.textContent = "Copied"; setTimeout(() => b.textContent = "Copy Resume", 1200); };
-  td.append(b);
+  x.onclick = () => remove(r);
+  td.append(b, x);
   tr.append(name, el("td", when(r.last), "dim"), el("td", r.id, "id"), td);
   return tr;
 }
@@ -352,25 +436,41 @@ draw();
 class Handler(BaseHTTPRequestHandler):
     server_version = NAME
 
-    def do_GET(self):
+    def allowed_host(self):
         # Refuse other host names so a website cannot read this page via DNS rebinding.
-        if self.headers.get("Host") not in (f"localhost:{PORT}", f"127.0.0.1:{PORT}"):
-            return self.send_error(403)
-        kind = "text/html; charset=utf-8"
-        if self.path == "/ping":
-            body = f"{NAME} {os.getpid()}".encode()
-        elif self.path == "/":
-            body = PAGE.replace("__DATA__", json.dumps(sessions()).replace("<", "\\u003c")).encode()
-        elif self.path == "/icon.svg":
-            body, kind = ICON_SVG.encode(), "image/svg+xml"
-        else:
-            return self.send_error(404)
-        self.send_response(200)
+        return self.headers.get("Host") in (f"localhost:{PORT}", f"127.0.0.1:{PORT}")
+
+    def reply(self, status, body, kind="text/plain; charset=utf-8"):
+        body = body.encode()
+        self.send_response(status)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
+
+    def do_GET(self):
+        if not self.allowed_host():
+            self.send_error(403)
+        elif self.path == "/ping":
+            self.reply(200, f"{NAME} {os.getpid()}")
+        elif self.path == "/":
+            data = json.dumps(sessions()).replace("<", "\\u003c")
+            self.reply(200, PAGE.replace("__DATA__", data), "text/html; charset=utf-8")
+        elif self.path == "/icon.svg":
+            self.reply(200, ICON_SVG, "image/svg+xml")
+        else:
+            self.send_error(404)
+
+    def do_POST(self):
+        # Another website can make a browser post here, but it cannot add this header.
+        if not self.allowed_host() or self.headers.get("X-Requested-With") != NAME:
+            self.send_error(403)
+        elif self.path == "/delete":
+            length = min(int(self.headers.get("Content-Length") or 0), 4096)
+            self.reply(*delete_session(self.rfile.read(length).decode(errors="replace")))
+        else:
+            self.send_error(404)
 
     def log_message(self, *args):
         pass
@@ -483,13 +583,15 @@ def mac_app():
 
 
 def windows_shortcut(path, option=""):
+    # PowerShell 5 cannot load its own modules with the module path of PowerShell 7.
+    env = {k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}
     windowless = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
     os.makedirs(os.path.dirname(path), exist_ok=True)
     subprocess.run(["powershell", "-NoProfile", "-Command",
                     "$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:SCS_PATH);"
                     "$s.TargetPath = $env:SCS_TARGET; $s.Arguments = $env:SCS_ARGS;"
                     "$s.IconLocation = $env:SCS_ICON; $s.Save()"],
-                   check=True, env={**os.environ, "SCS_PATH": path, "SCS_ICON": ICON,
+                   check=True, env={**env, "SCS_PATH": path, "SCS_ICON": ICON,
                                     "SCS_TARGET": windowless if os.path.exists(windowless) else sys.executable,
                                     "SCS_ARGS": f'"{SCRIPT}"{option}'})
 
