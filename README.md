@@ -1,16 +1,23 @@
-# Search Claude Sessions
+# SessionDeck
 
-See all your [Claude Code](https://claude.com/claude-code) sessions, from every project, on one page.
+[![Tests](https://img.shields.io/github/actions/workflow/status/krHasan/session-deck/test.yml?branch=main&label=tests&logo=github)](https://github.com/krHasan/session-deck/actions/workflows/test.yml)
+[![Release](https://img.shields.io/github/v/release/krHasan/session-deck?logo=github)](https://github.com/krHasan/session-deck/releases)
+[![License: MIT](https://img.shields.io/github/license/krHasan/session-deck)](LICENSE)
+![Python 3.7+](https://img.shields.io/badge/python-3.7%2B-blue?logo=python&logoColor=white)
+![Linux | macOS | Windows](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey)
 
-Claude Code keeps sessions separately for each project folder, so an old one is hard to find. This tool lists them all together, grouped by project, with the most recently used project first.
+All your [Claude Code](https://claude.com/claude-code) sessions, from every project, on one page.
 
-![Search Claude Sessions page filtered by a search](how-to-find-session.png)
+Claude Code keeps sessions separately for each project folder, so an old one is hard to find. SessionDeck lists them all together, grouped by project, newest first. Find any session in seconds, resume it, start a new one or clean up old ones, each with one click.
+
+![SessionDeck: searching, collapsing projects and resuming a session](demo.gif)
 
 - Search by session name, project or session ID
 - Resume any session in a terminal with one click
 - Start a new, named session in any project with one click
 - Delete sessions you no longer need
-- Refresh the page to see new sessions
+- Collapse projects you don't use; the page remembers
+- Opens from your app menu, and can start at login
 - One Python file, nothing else to install
 - Runs only on your computer and sends nothing anywhere
 
@@ -25,30 +32,32 @@ Claude Code keeps sessions separately for each project folder, so an old one is 
 **Linux and macOS**
 
 ```bash
-git clone https://github.com/krHasan/search-claude-sessions.git
-cd search-claude-sessions
-python3 search-claude-sessions.py --install
+git clone https://github.com/krHasan/session-deck.git
+cd session-deck
+python3 session-deck.py --install
 ```
 
 **Windows (PowerShell)**
 
 ```powershell
-git clone https://github.com/krHasan/search-claude-sessions.git
-cd search-claude-sessions
-py search-claude-sessions.py --install
+git clone https://github.com/krHasan/session-deck.git
+cd session-deck
+py session-deck.py --install
 ```
 
-This adds **Search Claude Sessions** to your app menu (Spotlight on macOS, Start menu on Windows).
+This adds **SessionDeck** to your app menu (Spotlight on macOS, Start menu on Windows).
 
 ## Use
 
-**1. Open it.** Type "claude" in your app menu and click **Search Claude Sessions**.
+**1. Open it.** Find **SessionDeck** in your app menu and click it.
 
-![Search Claude Sessions in the app menu](search-claude-session-by-icon.png)
+![SessionDeck in the app menu](how-to-open-from-app-menu.png)
 
 Your browser opens http://localhost:7337.
 
 **2. Find a session.** Type part of its name, project or ID in the search box.
+
+![SessionDeck page filtered by a search](how-to-find-session.png)
 
 **3. Resume it.** Click **Resume** and confirm. A terminal opens in the session's project folder and runs `claude --resume <session ID>`. A session that is already open in Claude Code can't be resumed again.
 
@@ -86,26 +95,46 @@ After installing, these work from any directory.
 
 | Command | What it does |
 |---|---|
-| `~/.local/bin/search-claude-sessions` | Open the page |
-| `~/.local/bin/search-claude-sessions --stop` | Stop it |
-| `~/.local/bin/search-claude-sessions --autostart` | Start in the background at every login |
-| `~/.local/bin/search-claude-sessions --no-autostart` | Turn off start at login |
-| `~/.local/bin/search-claude-sessions --uninstall` | Remove it (your Claude sessions are not touched) |
+| `~/.local/bin/session-deck` | Open the page |
+| `~/.local/bin/session-deck --stop` | Stop it |
+| `~/.local/bin/session-deck --autostart` | Start in the background at every login |
+| `~/.local/bin/session-deck --no-autostart` | Turn off start at login |
+| `~/.local/bin/session-deck --uninstall` | Remove it (your Claude sessions are not touched) |
 
 **Windows (PowerShell):** use the same options with this command:
 
 ```powershell
-& "$HOME\.local\bin\search-claude-sessions.cmd" --stop
+& "$HOME\.local\bin\session-deck.cmd" --stop
 ```
 
 ## Update
 
-Run inside the `search-claude-sessions` folder, then open it from the app menu again. On Windows, use `py` instead of `python3`.
+Run inside the folder you cloned, then open it from the app menu again. On Windows, use `py` instead of `python3`.
 
 ```bash
 git pull
-python3 search-claude-sessions.py --stop
-python3 search-claude-sessions.py --install
+python3 session-deck.py --stop
+python3 session-deck.py --install
+```
+
+## Coming from Search Claude Sessions?
+
+SessionDeck used to be called Search Claude Sessions. Run this once inside the folder you cloned. It removes the old version and installs the new one.
+
+```bash
+# Linux and macOS
+~/.local/bin/search-claude-sessions --uninstall
+git remote set-url origin https://github.com/krHasan/session-deck.git
+git pull
+python3 session-deck.py --install
+```
+
+```powershell
+# Windows (PowerShell)
+& "$HOME\.local\bin\search-claude-sessions.cmd" --uninstall
+git remote set-url origin https://github.com/krHasan/session-deck.git
+git pull
+py session-deck.py --install
 ```
 
 ## Port already in use?
@@ -114,13 +143,13 @@ The page uses port 7337. To use another one:
 
 ```bash
 # Linux and macOS
-SEARCH_CLAUDE_SESSIONS_PORT=7444 ~/.local/bin/search-claude-sessions
+SESSION_DECK_PORT=7444 ~/.local/bin/session-deck
 ```
 
 ```powershell
 # Windows (PowerShell)
-$env:SEARCH_CLAUDE_SESSIONS_PORT = "7444"
-& "$HOME\.local\bin\search-claude-sessions.cmd"
+$env:SESSION_DECK_PORT = "7444"
+& "$HOME\.local\bin\session-deck.cmd"
 ```
 
 ## License

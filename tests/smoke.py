@@ -1,8 +1,8 @@
 """Install, run, stop and uninstall the tool for real, in a throwaway home folder."""
 import http.client, json, os, pathlib, plistlib, re, shlex, subprocess, sys, tempfile, time, traceback
 
-PORT = int(os.environ.get("SEARCH_CLAUDE_SESSIONS_PORT", "7337"))
-NAME, TITLE = "search-claude-sessions", "Search Claude Sessions"
+PORT = int(os.environ.get("SESSION_DECK_PORT", "7337"))
+NAME, TITLE = "session-deck", "SessionDeck"
 WINDOWS, MAC = os.name == "nt", sys.platform == "darwin"
 SOURCE = pathlib.Path(__file__).resolve().parent.parent / (NAME + ".py")
 

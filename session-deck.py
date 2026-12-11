@@ -3,13 +3,13 @@
 
 Works on Linux, macOS and Windows with Python 3.7 or newer.
 
-  search-claude-sessions                  open the page (starts it if needed)
-  search-claude-sessions --no-open        start it without opening the browser
-  search-claude-sessions --stop           stop it
-  search-claude-sessions --install        copy to ~/.local/bin and add an app menu icon
-  search-claude-sessions --autostart      start it automatically at every login
-  search-claude-sessions --no-autostart   undo --autostart
-  search-claude-sessions --uninstall      stop it and remove everything it added
+  session-deck                   open the page (starts it if needed)
+  session-deck --no-open         start it without opening the browser
+  session-deck --stop            stop it
+  session-deck --install         copy to ~/.local/bin and add an app menu icon
+  session-deck --autostart       start it automatically at every login
+  session-deck --no-autostart    undo --autostart
+  session-deck --uninstall       stop it and remove everything it added
 
 The page is served on 127.0.0.1 only and re-reads ~/.claude on every refresh.
 """
@@ -17,11 +17,11 @@ import base64, ctypes, glob, http.client, json, os, plistlib, shlex, shutil, sig
 import socketserver, struct, subprocess, sys, time, webbrowser
 from http.server import BaseHTTPRequestHandler
 
-NAME = "search-claude-sessions"
-TITLE = "Search Claude Sessions"
+NAME = "session-deck"
+TITLE = "SessionDeck"
 WINDOWS = os.name == "nt"
 MAC = sys.platform == "darwin"
-PORT = int(os.environ.get("SEARCH_CLAUDE_SESSIONS_PORT", "7337"))
+PORT = int(os.environ.get("SESSION_DECK_PORT", "7337"))
 URL = f"http://localhost:{PORT}/"
 HOME = os.path.expanduser("~")
 CLAUDE_DIR = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(HOME, ".claude")
@@ -331,7 +331,7 @@ QmCC
 """)
 
 PAGE = r"""<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>Search Claude Sessions</title>
+<html lang="en"><head><meta charset="utf-8"><title>SessionDeck</title>
 <meta name="viewport" content="width=device-width">
 <link rel="icon" type="image/svg+xml" href="/icon.svg">
 <style>
@@ -426,7 +426,7 @@ summary button{align-self:center;background:var(--card)}
 td button+button{margin-left:6px;color:light-dark(#b3261e,#f2928c)}
 .dim{color:var(--dim)}.id{font:12px ui-monospace,monospace}.none{font-style:italic;color:var(--dim)}
 </style></head><body>
-<header><img src="/icon.svg" alt=""><h1>Search Claude Sessions</h1>
+<header><img src="/icon.svg" alt=""><h1>SessionDeck</h1>
 <input id="q" type="search" placeholder="Search name, project or ID" aria-label="Search" autofocus>
 <button id="all"></button><span id="count"></span></header>
 <main></main>
@@ -458,10 +458,10 @@ const label = () => $("#all").textContent = allClosed() ? "Expand all" : "Collap
 // Ask the server to do something. Shows its message and returns false if it could not.
 async function send(path, body) {
   try {
-    const reply = await fetch(path, {method: "POST", body, headers: {"X-Requested-With": "search-claude-sessions"}});
+    const reply = await fetch(path, {method: "POST", body, headers: {"X-Requested-With": "session-deck"}});
     if (reply.ok) return true;
     alert(await reply.text());
-  } catch { alert("Could not reach Search Claude Sessions. Is it still running?"); }
+  } catch { alert("Could not reach SessionDeck. Is it still running?"); }
   return false;
 }
 const opened = (b, text) => { b.textContent = "Opened"; setTimeout(() => b.textContent = text, 1500); };
@@ -618,7 +618,7 @@ def start():
         while not server_pid():
             if child.poll():
                 sys.exit(f"Could not start on port {PORT}. If another program uses it, "
-                         "set SEARCH_CLAUDE_SESSIONS_PORT to another port.")
+                         "set SESSION_DECK_PORT to another port.")
             time.sleep(0.1)
     print(f"{TITLE}: {URL}")
 
@@ -662,6 +662,7 @@ def remove(path):
 def desktop_entry(option=""):
     return (f"[Desktop Entry]\nType=Application\nName={TITLE}\n"
             "Comment=See every Claude Code session on this machine\n"
+            "Keywords=Claude;Sessions;Search;\n"
             f'Exec=python3 "{SCRIPT}"{option}\nIcon={ICON}\n'
             "Terminal=false\nStartupNotify=false\nCategories=Development;\n")
 

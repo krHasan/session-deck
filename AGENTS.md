@@ -1,20 +1,23 @@
-# Search Claude Sessions
+# SessionDeck
 
 A local web page that lists, finds, resumes and deletes the Claude Code sessions on this computer. `README.md` is the user guide.
 
 ## Files
 
-- `search-claude-sessions.py`: the whole tool (data, web page, server, installer)
+- `session-deck.py`: the whole tool (data, web page, server, installer)
 - `tests/smoke.py`: installs, runs, deletes a test session and uninstalls, all in a temporary home folder
 - `.github/workflows/test.yml`: runs that test on Linux, macOS and Windows after every push
+- `demo.gif`: the animation at the top of the README
+- `how-to-*.png`: README screenshots
 
 ## Rules
 
+- The name is SessionDeck (`TITLE`); files, commands and the header value use `session-deck` (`NAME`). It used to be called Search Claude Sessions (`search-claude-sessions`).
 - Keep it one file, using only the Python standard library. It must run on Python 3.7.
 - It must work on Linux, macOS and Windows. Platform differences go behind `WINDOWS` and `MAC`.
 - Open text files with `encoding="utf-8"`; Windows uses another default.
 - Keep the README short: plain words, commands that can be pasted.
-- Screenshots must not show real session names, project names or paths.
+- Screenshots and `demo.gif` must not show real session names, project names or paths. Take them from made-up sessions: run `--serve` with `CLAUDE_CONFIG_DIR` set to a folder of fake sessions and `SESSION_DECK_PORT` set to a free port.
 
 ## How it works
 
@@ -43,5 +46,5 @@ python3 tests/smoke.py
 It needs the port free. If the tool is already running, use another one:
 
 ```bash
-SEARCH_CLAUDE_SESSIONS_PORT=7339 python3 tests/smoke.py
+SESSION_DECK_PORT=7339 python3 tests/smoke.py
 ```
