@@ -117,26 +117,6 @@ python3 session-deck.py --stop
 python3 session-deck.py --install
 ```
 
-## Coming from Search Claude Sessions?
-
-SessionDeck used to be called Search Claude Sessions. Run this once inside the folder you cloned. It removes the old version and installs the new one.
-
-```bash
-# Linux and macOS
-~/.local/bin/search-claude-sessions --uninstall
-git remote set-url origin https://github.com/krHasan/session-deck.git
-git pull
-python3 session-deck.py --install
-```
-
-```powershell
-# Windows (PowerShell)
-& "$HOME\.local\bin\search-claude-sessions.cmd" --uninstall
-git remote set-url origin https://github.com/krHasan/session-deck.git
-git pull
-py session-deck.py --install
-```
-
 ## Port already in use?
 
 The page uses port 7337. To use another one:
