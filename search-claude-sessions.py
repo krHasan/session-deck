@@ -403,6 +403,7 @@ details {
     border-radius:10px;
     margin-bottom:14px;
     overflow-x:auto;
+    width:100%;  /* the same width open or collapsed, not the width of the content */
     max-width:1200px;
 }
 summary {
