@@ -35,6 +35,9 @@ Claude Code keeps sessions separately for each project folder, so an old one is 
 git clone https://github.com/krHasan/session-deck.git
 cd session-deck
 python3 session-deck.py --install
+
+// optional. Auto start in the background
+~/.local/bin/session-deck --autostart
 ```
 
 **Windows (PowerShell)**
