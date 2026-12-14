@@ -74,21 +74,6 @@ On Linux the terminal is your default terminal app; set `TERMINAL` to choose ano
 
 **5. Delete it.** Click **Delete** and confirm. This permanently removes the conversation from your computer. A session that is open in Claude Code can't be deleted.
 
-## Tip: name your sessions
-
-Named sessions are much easier to find.
-
-Start a new session with a name:
-
-```bash
-claude -n "fix login bug"
-```
-
-Name or rename the current session, inside Claude Code:
-
-```
-/rename fix login bug
-```
 
 ## Commands
 
