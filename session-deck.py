@@ -374,7 +374,7 @@ h1 {
 h1 small {  /* under the name, at its right end, without moving the name */
     position:absolute;
     top:100%;
-    right:0;
+    left:0;
     margin-top:-4px;
     font-size:12px;
     line-height:1;
