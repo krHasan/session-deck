@@ -109,13 +109,16 @@ with tempfile.TemporaryDirectory(prefix="home with space ", ignore_cleanup_error
 
     run(command, "--no-open")
     wait(True)
-    rows = lambda: json.loads(re.search(r"^const rows = (.*);$", get("/")[1], re.M).group(1))
+    rows = lambda: json.loads(re.search(r"^load\((.*)\);$", get("/")[1], re.M).group(1))
     assert [r["name"] for r in rows()] == ["hello"], rows()
     with log.open("a", encoding="utf-8") as f:
         f.write(json.dumps({"type": "custom-title", "customTitle": "নতুন নাম"}, ensure_ascii=False) + "\n")
     row = rows()[0]
     assert row["name"] == "নতুন নাম" and row["project"] == project.name, row
-    assert get("/", host="evil.example")[0] == 403
+    # What the page asks for when its tab gets focus.
+    assert json.loads(get("/sessions")[1]) == rows()
+    for path in ("/", "/sessions"):
+        assert get(path, host="evil.example")[0] == 403, path
 
     # The copied command must really change to the project folder.
     where = "if ((Get-Location).Path -ne $env:EXPECTED) { exit 1 }" if WINDOWS else 'test "$(pwd -P)" = "$EXPECTED"'

@@ -13,6 +13,7 @@ A local web page that lists, finds, resumes and deletes the Claude Code sessions
 ## Rules
 
 - The name is SessionDeck (`TITLE`); files, commands and the header value use `session-deck` (`NAME`). It used to be called Search Claude Sessions (`search-claude-sessions`).
+- `VERSION` is shown on the page. Set it to the new version before tagging a release.
 - Keep it one file, using only the Python standard library. It must run on Python 3.7.
 - It must work on Linux, macOS and Windows. Platform differences go behind `WINDOWS` and `MAC`.
 - Open text files with `encoding="utf-8"`; Windows uses another default.

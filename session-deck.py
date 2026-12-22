@@ -11,7 +11,8 @@ Works on Linux, macOS and Windows with Python 3.7 or newer.
   session-deck --no-autostart    undo --autostart
   session-deck --uninstall       stop it and remove everything it added
 
-The page is served on 127.0.0.1 only and re-reads ~/.claude on every refresh.
+The page is served on 127.0.0.1 only and re-reads ~/.claude on every refresh
+and whenever its browser tab gets focus.
 """
 import base64, ctypes, glob, http.client, json, os, plistlib, shlex, shutil, signal
 import socketserver, struct, subprocess, sys, time, webbrowser
@@ -19,6 +20,7 @@ from http.server import BaseHTTPRequestHandler
 
 NAME = "session-deck"
 TITLE = "SessionDeck"
+VERSION = "1.2.1"  # shown on the page; keep it the same as the release tag
 WINDOWS = os.name == "nt"
 MAC = sys.platform == "darwin"
 PORT = int(os.environ.get("SESSION_DECK_PORT", "7337"))
@@ -365,8 +367,19 @@ header img {
     height:26px
 }
 h1 {
+    position:relative;
     font-size:16px;
     margin:0
+}
+h1 small {  /* under the name, at its right end, without moving the name */
+    position:absolute;
+    top:100%;
+    right:0;
+    margin-top:-4px;
+    font-size:12px;
+    line-height:1;
+    font-weight:400;
+    color:var(--dim)
 }
 #count {
     color:var(--dim);
@@ -426,27 +439,37 @@ summary button{align-self:center;background:var(--card)}
 td button+button{margin-left:6px;color:light-dark(#b3261e,#f2928c)}
 .dim{color:var(--dim)}.id{font:12px ui-monospace,monospace}.none{font-style:italic;color:var(--dim)}
 </style></head><body>
-<header><img src="/icon.svg" alt=""><h1>SessionDeck</h1>
+<header><img src="/icon.svg" alt=""><h1>SessionDeck<small>v__VERSION__</small></h1>
 <input id="q" type="search" placeholder="Search name, project or ID" aria-label="Search" autofocus>
 <button id="all"></button><span id="count"></span></header>
 <main></main>
 <script>
-const rows = __DATA__;
+const rows = [];
 const $ = s => document.querySelector(s);
 const when = t => new Date(t).toLocaleString([], {dateStyle: "medium", timeStyle: "short"});
 function el(tag, text = "", cls = "") {
   const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; return e;
 }
-// Newest session first, so each project's first row is its latest
-// and the projects come out ordered by their latest session.
-rows.forEach(r => r.last = new Date(r.last).getTime());
-rows.sort((a, b) => b.last - a.last);
 const projects = new Map();
 function group() {
   projects.clear();
   for (const r of rows) projects.has(r.path) ? projects.get(r.path).push(r) : projects.set(r.path, [r]);
 }
-group();
+// Take a list from the server. Returns false if nothing changed since the last one.
+let loaded = "";
+function load(list) {
+  const text = JSON.stringify(list);
+  if (text === loaded) return false;
+  loaded = text;
+  // Newest session first, so each project's first row is its latest
+  // and the projects come out ordered by their latest session.
+  list.forEach(r => r.last = new Date(r.last).getTime());
+  list.sort((a, b) => b.last - a.last);
+  rows.splice(0, rows.length, ...list);
+  group();
+  return true;
+}
+load(__DATA__);
 
 // Collapsed cards are remembered in this browser, so a refresh keeps them.
 let closed = new Set();
@@ -456,12 +479,15 @@ const allClosed = () => [...projects.keys()].every(p => closed.has(p));
 const label = () => $("#all").textContent = allClosed() ? "Expand all" : "Collapse all";
 
 // Ask the server to do something. Shows its message and returns false if it could not.
+let sending = 0, sent = 0;
 async function send(path, body) {
+  sending++; sent++;
   try {
     const reply = await fetch(path, {method: "POST", body, headers: {"X-Requested-With": "session-deck"}});
     if (reply.ok) return true;
     alert(await reply.text());
   } catch { alert("Could not reach SessionDeck. Is it still running?"); }
+  finally { sending--; }
   return false;
 }
 const opened = (b, text) => { b.textContent = "Opened"; setTimeout(() => b.textContent = text, 1500); };
@@ -522,6 +548,34 @@ function draw() {
 $("#all").onclick = () => { closed = new Set(allClosed() ? [] : projects.keys()); save(); draw(); };
 $("#q").oninput = draw;
 draw();
+
+// Coming back to this tab or window gets the latest sessions. The search,
+// collapsed cards and scroll position stay as they are.
+let pressed = false, refreshing = false;
+addEventListener("pointerdown", () => pressed = true, true);
+for (const e of ["pointerup", "pointercancel"]) addEventListener(e, () => pressed = false, true);
+addEventListener("blur", () => pressed = false); // the window's own blur, not that of the search box
+// Redrawing in the middle of a click would lose the click.
+const idle = async () => { while (pressed || sending) await new Promise(done => setTimeout(done, 50)); };
+async function refresh() {
+  if (refreshing || document.hidden) return;
+  refreshing = true;
+  try {
+    let list, before;
+    do { // Ask again if a session was deleted meanwhile, or it would come back.
+      await idle();
+      before = sent;
+      const reply = await fetch("/sessions");
+      if (!reply.ok) return;
+      list = await reply.json();
+      await idle();
+    } while (before !== sent);
+    if (load(list)) draw();
+  } catch {} // SessionDeck was stopped: keep showing what we have.
+  finally { refreshing = false; }
+}
+addEventListener("focus", refresh);
+document.addEventListener("visibilitychange", refresh);
 </script></body></html>"""
 
 
@@ -548,7 +602,9 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, f"{NAME} {os.getpid()}")
         elif self.path == "/":
             data = json.dumps(sessions()).replace("<", "\\u003c")
-            self.reply(200, PAGE.replace("__DATA__", data), "text/html; charset=utf-8")
+            self.reply(200, PAGE.replace("__VERSION__", VERSION).replace("__DATA__", data), "text/html; charset=utf-8")
+        elif self.path == "/sessions":
+            self.reply(200, json.dumps(sessions()), "application/json")
         elif self.path == "/icon.svg":
             self.reply(200, ICON_SVG, "image/svg+xml")
         else:

@@ -16,6 +16,7 @@ Claude Code keeps sessions separately for each project folder, so an old one is 
 - Resume any session in a terminal with one click
 - Start a new, named session in any project with one click
 - Delete sessions you no longer need
+- Updates itself when you come back to its browser tab
 - Collapse projects you don't use; the page remembers
 - Opens from your app menu, and can start at login
 - One Python file, nothing else to install
