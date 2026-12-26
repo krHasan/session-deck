@@ -6,16 +6,18 @@
 ![Python 3.7+](https://img.shields.io/badge/python-3.7%2B-blue?logo=python&logoColor=white)
 ![Linux | macOS | Windows](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey)
 
-All your [Claude Code](https://claude.com/claude-code) sessions, from every project, on one page.
+All your [Claude Code](https://claude.com/claude-code) and Gemini ([Antigravity CLI](https://antigravity.google/docs/cli/overview)) sessions, from every project, on one page.
 
-Claude Code keeps sessions separately for each project folder, so an old one is hard to find. SessionDeck lists them all together, grouped by project, newest first. Find any session in seconds, resume it, start a new one or clean up old ones, each with one click.
+Both tools keep sessions separately for each project folder, so an old one is hard to find. SessionDeck lists them all together, grouped by project, newest first. Find any session in seconds, resume it, start a new one or clean up old ones, each with one click.
 
-![SessionDeck: searching, collapsing projects and resuming a session](demo.gif)
+![SessionDeck: searching, collapsing projects, switching to Gemini and changing settings](demo.gif)
 
 - Search by session name, project or session ID
 - Resume any session in a terminal with one click
 - Start a new, named session in any project with one click
 - Delete sessions you no longer need
+- Switch between Claude Code and Gemini; the page remembers the last one
+- Choose the default model and effort, turn plugins on and off and set the cleanup days, without editing a settings file
 - Updates itself when you come back to its browser tab
 - Collapse projects you don't use; the page remembers
 - Opens from your app menu, and can start at login
@@ -26,7 +28,7 @@ Claude Code keeps sessions separately for each project folder, so an old one is 
 
 - Linux, macOS or Windows
 - Python 3.7 or newer (on Windows, install it from [python.org](https://www.python.org/downloads/), not the Microsoft Store)
-- Claude Code, used at least once
+- Claude Code or Antigravity CLI
 
 ## Install
 
@@ -75,6 +77,17 @@ On Linux the terminal is your default terminal app; set `TERMINAL` to choose ano
 
 **5. Delete it.** Click **Delete** and confirm. This permanently removes the conversation from your computer. A session that is open in Claude Code can't be deleted.
 
+**6. Switch to Gemini.** Click **Gemini** at the top to see your Antigravity CLI sessions. Next time the page opens there again. Everything works the same, except that a new session has no name: type `/rename` in it. A button shows only if that tool is installed.
+
+![Gemini sessions](how-to-switch-to-gemini.png)
+
+**7. Change settings.** Click **Settings** and pick the default model and effort for Claude Code or Gemini. New sessions use them; open ones do not change. You can also turn installed plugins on and off.
+
+For Claude Code you can set how many days it keeps old sessions. It deletes older ones for good, so the page warns you before a lower number is saved. Gemini keeps sessions until you delete them.
+
+![Settings page for Claude Code](how-to-change-settings.png)
+
+Your other settings are not touched.
 
 ## Commands
 
@@ -88,7 +101,7 @@ After installing, these work from any directory.
 | `~/.local/bin/session-deck --stop` | Stop it |
 | `~/.local/bin/session-deck --autostart` | Start in the background at every login |
 | `~/.local/bin/session-deck --no-autostart` | Turn off start at login |
-| `~/.local/bin/session-deck --uninstall` | Remove it (your Claude sessions are not touched) |
+| `~/.local/bin/session-deck --uninstall` | Remove it (your sessions are not touched) |
 
 **Windows (PowerShell):** use the same options with this command:
 
@@ -127,4 +140,4 @@ $env:SESSION_DECK_PORT = "7444"
 
 ---
 
-Made by [Rakib Hasan](https://www.linkedin.com/in/kr-hasan/). Unofficial tool, not affiliated with Anthropic.
+Made by [Rakib Hasan](https://www.linkedin.com/in/kr-hasan/). Unofficial tool, not affiliated with Anthropic or Google.

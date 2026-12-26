@@ -1,5 +1,6 @@
 """Install, run, stop and uninstall the tool for real, in a throwaway home folder."""
 import http.client, json, os, pathlib, plistlib, re, shlex, subprocess, sys, tempfile, time, traceback
+from unit import ID, fake_agy, gemini_home
 
 PORT = int(os.environ.get("SESSION_DECK_PORT", "7337"))
 NAME, TITLE = "session-deck", "SessionDeck"
@@ -54,6 +55,14 @@ with tempfile.TemporaryDirectory(prefix="home with space ", ignore_cleanup_error
     roaming = home / "AppData" / "Roaming"
     env = {**os.environ, "HOME": str(home), "USERPROFILE": str(home), "APPDATA": str(roaming)}
     env = {k: v for k, v in env.items() if k != "CLAUDE_CONFIG_DIR"}
+    # Fake programs first, and the real ones out of reach: they must never run here.
+    programs = fake_agy(home).parent
+    fake_claude = programs / ("claude.cmd" if WINDOWS else "claude")
+    fake_claude.write_text("@exit /b 0\r\n" if WINDOWS else "#!/bin/sh\nexit 0\n")
+    fake_claude.chmod(0o755)
+    real = lambda p: any((pathlib.Path(p) / (n + e)).exists() for n in ("claude", "agy") for e in ("", ".exe", ".cmd"))
+    env["PATH"] = os.pathsep.join([str(programs)] + [p for p in env["PATH"].split(os.pathsep) if p and not real(p)])
+    env["SHELL"] = "/bin/sh"
     # What Windows sets when PowerShell is opened normally, not from PowerShell 7.
     powershell_env = {k: v for k, v in env.items() if k.upper() != "PSMODULEPATH"}
     if not WINDOWS:
@@ -64,6 +73,8 @@ with tempfile.TemporaryDirectory(prefix="home with space ", ignore_cleanup_error
     log.parent.mkdir(parents=True)
     log.write_text(json.dumps({"type": "user", "cwd": str(project), "timestamp": "2026-01-01T00:00:00Z",
                                "message": {"content": "hello"}}) + "\n", encoding="utf-8")
+
+    gemini_home(home, [{"conversation_id": ID, "title": "Fix login", "workspace_uris": json.dumps([project.as_uri()])}])
 
     def run(*command):
         print(">", *command, flush=True)
@@ -109,15 +120,17 @@ with tempfile.TemporaryDirectory(prefix="home with space ", ignore_cleanup_error
 
     run(command, "--no-open")
     wait(True)
-    rows = lambda: json.loads(re.search(r"^load\((.*)\);$", get("/")[1], re.M).group(1))
+    page = lambda: json.loads(re.search(r"^load\((.*)\);$", get("/")[1], re.M).group(1))
+    rows = lambda: page()["claude"]
     assert [r["name"] for r in rows()] == ["hello"], rows()
     with log.open("a", encoding="utf-8") as f:
         f.write(json.dumps({"type": "custom-title", "customTitle": "নতুন নাম"}, ensure_ascii=False) + "\n")
     row = rows()[0]
     assert row["name"] == "নতুন নাম" and row["project"] == project.name, row
     # What the page asks for when its tab gets focus.
-    assert json.loads(get("/sessions")[1]) == rows()
-    for path in ("/", "/sessions"):
+    assert json.loads(get("/sessions")[1]) == page()
+    assert [(r["id"], r["name"]) for r in page()["gemini"]] == [(ID, "Fix login")], page()
+    for path in ("/", "/sessions", "/settings"):
         assert get(path, host="evil.example")[0] == 403, path
 
     # The copied command must really change to the project folder.
@@ -162,6 +175,28 @@ with tempfile.TemporaryDirectory(prefix="home with space ", ignore_cleanup_error
     assert post("/delete", "p/abc-123", X_Requested_With=NAME) == 200
     assert not log.exists() and not any(f.exists() for f in extra)
     assert [r["id"] for r in rows()] == ["keep-me"]
+
+    # Gemini and settings: refused from other websites, and one tool never touches the other's sessions.
+    conversation = home / ".gemini" / "antigravity-cli" / "conversations" / (ID + ".db")
+    setting = json.dumps({"tool": "claude", "setting": "model", "value": "claude-opus-5-6"})
+    for path, body in (("/gemini/delete", ID), ("/gemini/resume", ID), ("/gemini/new", str(project)),
+                       ("/settings", setting)):
+        assert post(path, body) == 403, path
+        assert post(path, body, X_Requested_With=NAME, Host="evil.example") == 403, path
+        assert post(path, "", X_Requested_With=NAME) in (400, 404), path
+    assert not (claude / "settings.json").exists()
+    assert post("/gemini/delete", "p/keep-me", X_Requested_With=NAME) == 404
+    assert post("/delete", ID, X_Requested_With=NAME) == 404
+    assert conversation.exists() and other.exists()
+    assert post("/gemini/delete", ID, X_Requested_With=NAME) == 200
+    assert not conversation.exists() and page()["gemini"] == []
+    assert post("/settings", setting, X_Requested_With=NAME) == 200
+    assert json.loads((claude / "settings.json").read_text(encoding="utf-8")) == {"model": "claude-opus-5-6"}
+    assert json.loads(get("/settings")[1])["claude"]["model"] == "claude-opus-5-6"
+    # A tool that is no longer installed is left out.
+    for program in programs.glob("agy*"):
+        program.unlink()
+    assert list(page()) == list(json.loads(get("/sessions")[1])) == ["claude"]
 
     run(command, "--stop")
     wait(False)
